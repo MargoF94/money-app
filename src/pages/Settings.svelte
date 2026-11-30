@@ -1,14 +1,16 @@
 <script lang="ts">
   import Icon from '../components/Icon.svelte';
+  import Modal from '../components/Modal.svelte';
   import { CATEGORY_ICONS } from '../lib/constants';
   import { checkRepo } from '../lib/github';
   import { downloadCsv, transactionsCsv } from '../lib/csv';
   import { parseFile, toBackup } from '../lib/merge';
+  import { formatMoney } from '../lib/money';
   import { store } from '../lib/store.svelte';
   import { sync } from '../lib/sync.svelte';
   import { toasts } from '../lib/toast.svelte';
   import type { Category, CategoryKind, Theme } from '../lib/types';
-  import { newId, nowIso, plural, today } from '../lib/util';
+  import { formatDate, newId, nowIso, plural, today } from '../lib/util';
 
   // Guess the GitHub user from the Pages address (<user>.github.io).
   const guessedOwner = location.hostname.endsWith('.github.io') ? location.hostname.split('.')[0] : '';
@@ -68,6 +70,16 @@
     } finally {
       if (fileInput) fileInput.value = '';
     }
+  }
+
+  // ---- start fresh: history before today goes, balances stay ------------------------
+  let freshOpen = $state(false);
+  const oldCount = $derived(store.transactions.filter((t) => t.date < today()).length);
+
+  async function startFresh() {
+    const n = await store.startFresh(today());
+    freshOpen = false;
+    toasts.show(`Deleted ${plural(n, 'transaction')}. Every account starts today with its balance.`);
   }
 
   // ---- categories ---------------------------------------------------------------
@@ -203,7 +215,41 @@
       <input bind:this={fileInput} type="file" accept="application/json,.json" hidden onchange={restore} />
     </div>
   </section>
+
+  <section class="card stack">
+    <h2>Start fresh</h2>
+    <p class="small muted m0">
+      Deletes every transaction before today and starts each account today with its balance now. Bills, goals, budget groups and card statements
+      stay.
+    </p>
+    <div><button type="button" class="btn danger" disabled={!oldCount} onclick={() => (freshOpen = true)}>Start fresh from today…</button></div>
+  </section>
 </div>
+
+<Modal open={freshOpen} title="Start fresh from today?" onclose={() => (freshOpen = false)}>
+  <div class="stack fresh">
+    <p class="m0">
+      <strong>{plural(oldCount, 'transaction')}</strong> before {formatDate(today())} will be deleted, here and on every device that syncs. Transactions
+      from today on stay.
+    </p>
+    <div>
+      <p class="small strong m0">Balances stay as they are now:</p>
+      <ul class="balances">
+        {#each store.accounts.filter((a) => !a.closed) as a (a.id)}
+          <li class="row between"><span>{a.name}</span><span class="num">{formatMoney(store.balance(a.id), a.currency)}</span></li>
+        {/each}
+      </ul>
+    </div>
+    <p class="small muted m0">
+      This can't be undone. Keep your backup file as the record: loading it later won't bring these transactions back, because deleting them is
+      the newer change.
+    </p>
+  </div>
+  {#snippet footer()}
+    <button type="button" class="btn" onclick={download}><Icon name="download" size={18} />Backup</button>
+    <button type="button" class="btn danger" onclick={startFresh}><Icon name="trash" size={18} />Delete {plural(oldCount, 'transaction')}</button>
+  {/snippet}
+</Modal>
 
 <style>
   .page {
@@ -234,6 +280,24 @@
     background: var(--surface-2);
     padding: 0 0.3em;
     border-radius: 3px;
+  }
+
+  .fresh {
+    gap: 0.75rem;
+  }
+
+  .balances {
+    list-style: none;
+    margin: 0.4rem 0 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+    font-size: 0.9rem;
+  }
+
+  .balances li {
+    flex-wrap: nowrap;
   }
 
   .cats {

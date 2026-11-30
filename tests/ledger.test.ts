@@ -60,3 +60,35 @@ describe('totals', () => {
     expect(t.byCategory.get('home')).toBe(2000);
   });
 });
+
+describe('starting fresh', () => {
+  it('deletes everything before the day and keeps every balance', async () => {
+    const { startFresh } = await import('../src/lib/ledger');
+    const accounts = [
+      acct('bank', { opening: 100000 }),
+      acct('card', { type: 'card', opening: -20000 }),
+      acct('new', { opening: 5000, openingDate: '2026-12-10' }), // starts on the day: left as it is
+    ];
+    const txs = [
+      tx({ kind: 'income', amount: 300000, date: '2026-11-30', payee: 'Salary' }),
+      tx({ accountId: 'card', amount: 5000, date: '2026-12-01', categoryId: 'food', note: 'private' }),
+      tx({ kind: 'transfer', accountId: 'bank', toAccountId: 'card', amount: 20000, date: '2026-12-09' }),
+      tx({ accountId: 'bank', amount: 777, date: '2026-12-08', deleted: true, payee: 'deleted before' }),
+      tx({ id: 'today', accountId: 'bank', amount: 1200, date: '2026-12-10' }),
+      tx({ id: 'later', accountId: 'card', amount: 300, date: '2026-12-11' }),
+    ];
+    const before = balances(accounts, txs);
+    const { accounts: changed, tombstones } = startFresh(accounts, txs, '2026-12-10');
+    expect(changed.map((a) => [a.id, a.opening, a.openingDate])).toEqual([
+      ['bank', 100000 + 300000 - 20000, '2026-12-10'],
+      ['card', -20000 - 5000 + 20000, '2026-12-10'],
+    ]);
+    expect(tombstones.map((t) => t.date)).toEqual(['2026-11-30', '2026-12-01', '2026-12-09', '2026-12-08']);
+    // Nothing of the old transactions is left but what's needed to delete them everywhere.
+    expect(tombstones.every((t) => t.deleted && t.amount === 0 && !t.payee && !t.note && !t.categoryId && !t.toAccountId)).toBe(true);
+    const merged = [...accounts.filter((a) => !changed.some((c) => c.id === a.id)), ...changed];
+    const kept = txs.filter((t) => !tombstones.some((x) => x.id === t.id));
+    expect(kept.map((t) => t.id)).toEqual(['today', 'later']);
+    expect(balances(merged, [...kept, ...tombstones])).toEqual(before);
+  });
+});

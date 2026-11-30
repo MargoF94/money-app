@@ -4,7 +4,7 @@ import { defaultCategories, defaultSettings } from './constants';
 import * as db from './db';
 import { duePayments } from './bills';
 import { dueWithdrawals, withdrawalId } from './card';
-import { balances } from './ledger';
+import { balances, startFresh } from './ledger';
 import { emptyCollections, mergeCollections } from './merge';
 import { groupOfCategory, instalmentPlans, orderedGroups, spreadPurchases, starterGroups } from './sheet';
 import { COLLECTION_NAMES } from './types';
@@ -283,6 +283,18 @@ class Store {
 
   async deleteGoal(g: Goal): Promise<void> {
     await this.remove('goals', [g]);
+  }
+
+  /**
+   * Deletes every transaction before `day` (on all synced devices) and starts each account on that
+   * day with its balance then, so balances don't change. Returns how many transactions were deleted.
+   */
+  async startFresh(day: string): Promise<number> {
+    const count = this.transactions.filter((t) => t.date < day).length;
+    const { accounts, tombstones } = startFresh(this.data.accounts, this.data.transactions, day);
+    await this.put('transactions', tombstones);
+    await this.put('accounts', accounts);
+    return count;
   }
 
   /** Saves a group; its categories leave any other group (a category is in one group). */

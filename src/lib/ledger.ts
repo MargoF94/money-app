@@ -1,5 +1,6 @@
 // Balances and totals, computed from transactions (never stored).
 import type { Account, Transaction } from './types';
+import { addDays } from './util';
 
 /** How a transaction changes each account it touches, in that account's own currency. */
 export function effects(t: Transaction): [string, number][] {
@@ -36,6 +37,21 @@ export function balances(accounts: Account[], txs: Transaction[], upTo?: string)
     }
   }
   return out;
+}
+
+/**
+ * Starting fresh on a day: every transaction before it becomes a deletion with no details left
+ * (so other devices delete their copies too), and each account starts that day with its balance
+ * then. Balances stay exactly as they were; transactions from that day on are kept.
+ */
+export function startFresh(accounts: Account[], txs: Transaction[], day: string): { accounts: Account[]; tombstones: Transaction[] } {
+  const start = balances(accounts, txs, addDays(day, -1));
+  return {
+    accounts: accounts.filter((a) => !a.deleted && a.openingDate < day).map((a) => ({ ...a, opening: start.get(a.id) ?? a.opening, openingDate: day })),
+    tombstones: txs
+      .filter((t) => t.date < day)
+      .map((t) => ({ id: t.id, createdAt: t.createdAt, updatedAt: t.updatedAt, deleted: true, date: t.date, kind: t.kind, accountId: t.accountId, amount: 0 })),
+  };
 }
 
 /** Signed spending per category: refunds reduce it. Split transactions count in each part's category. */
