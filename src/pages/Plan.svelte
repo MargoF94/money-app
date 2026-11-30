@@ -1,21 +1,20 @@
 <script lang="ts">
   import BillsList from '../components/BillsList.svelte';
-  import BudgetPlan from '../components/BudgetPlan.svelte';
+  import BudgetSheet from '../components/BudgetSheet.svelte';
   import GoalsList from '../components/GoalsList.svelte';
   import Icon from '../components/Icon.svelte';
-  import MonthPlan from '../components/MonthPlan.svelte';
   import { router } from '../lib/router.svelte';
   import { addMonths, formatMonth, today } from '../lib/util';
 
-  // Sections and the month live in the URL (?s=budget&m=2026-10) so Back keeps them.
+  // Sections and the month live in the URL (?s=bills, ?m=2026-12) so Back keeps them.
+  // The budget sheet is the first section (it replaced the Month and Budget tabs).
   const SECTIONS = [
-    { id: 'month', label: 'Month' },
     { id: 'budget', label: 'Budget' },
     { id: 'bills', label: 'Bills' },
     { id: 'goals', label: 'Goals' },
   ];
   const q = $derived(router.route.query);
-  const section = $derived(SECTIONS.some((s) => s.id === q.get('s')) ? q.get('s')! : 'month');
+  const section = $derived(SECTIONS.some((s) => s.id === q.get('s')) ? q.get('s')! : 'budget');
   const month = $derived(/^\d{4}-\d{2}$/.test(q.get('m') ?? '') ? q.get('m')! : today().slice(0, 7));
 </script>
 
@@ -23,11 +22,11 @@
 
 <div class="seg" role="group" aria-label="Plan sections">
   {#each SECTIONS as s (s.id)}
-    <button type="button" class:on={section === s.id} aria-pressed={section === s.id} onclick={() => router.setQuery({ s: s.id === 'month' ? undefined : s.id })}>{s.label}</button>
+    <button type="button" class:on={section === s.id} aria-pressed={section === s.id} onclick={() => router.setQuery({ s: s.id === 'budget' ? undefined : s.id })}>{s.label}</button>
   {/each}
 </div>
 
-{#if section === 'month' || section === 'budget'}
+{#if section === 'budget'}
   <div class="row between months">
     <button type="button" class="btn ghost icon" aria-label="Previous month" onclick={() => router.setQuery({ m: addMonths(month, -1) })}><Icon name="back" /></button>
     <h2>{formatMonth(month)}</h2>
@@ -36,10 +35,8 @@
 {/if}
 
 <div class="body">
-  {#if section === 'month'}
-    {#key month}<MonthPlan {month} />{/key}
-  {:else if section === 'budget'}
-    {#key month}<BudgetPlan {month} />{/key}
+  {#if section === 'budget'}
+    {#key month}<BudgetSheet {month} />{/key}
   {:else if section === 'bills'}
     <BillsList />
   {:else}

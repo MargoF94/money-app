@@ -3,12 +3,13 @@
   import Icon from '../components/Icon.svelte';
   import { DEFAULT_FOREIGN_FEE } from '../lib/constants';
   import { estimateYen, yenPerDollar } from '../lib/fx';
+  import { remainingPayments } from '../lib/import/rakuten';
   import { formatMoney, parseAmount, symbolOf, toInput } from '../lib/money';
   import { router } from '../lib/router.svelte';
   import { store } from '../lib/store.svelte';
   import { toasts } from '../lib/toast.svelte';
   import type { Transaction, TxKind } from '../lib/types';
-  import { addDays, newId, today } from '../lib/util';
+  import { addDays, addMonths, formatMonth, newId, today } from '../lib/util';
 
   let { id }: { id?: string } = $props();
 
@@ -62,6 +63,10 @@
   let rateError = $state('');
   let showAll = $state(false);
   let error = $state('');
+  // Card purchases: 1回払い, or 分割払い in a number of payments (the statement gives the real amounts later).
+  const COUNTS = [3, 5, 6, 10, 12, 15, 18, 20, 24];
+  let payInParts = $state((existing?.instalments ?? 0) > 1);
+  let parts = $state(existing?.instalments ?? 3);
 
   const isTopUp = $derived(kind === 'transfer' && toAccount?.type === 'prepaid');
   const needsToAmount = $derived(kind === 'transfer' && !!toAccount && !!account && toAccount.currency !== account.currency);
@@ -73,6 +78,16 @@
   const shownCats = $derived(showAll ? allCats : allCats.slice(0, 7));
 
   const splitTotal = $derived(splits.reduce((s, x) => s + (parseAmount(x.text, currency) ?? 0), 0));
+
+  const canPayInParts = $derived(kind === 'expense' && account?.type === 'card' && !refund);
+  const fromStatement = $derived(existing ? store.instalments.spread.get(existing.id)?.plan : undefined);
+  const monthName = (m: string) => formatMonth(m).split(' ')[0];
+  const partsNote = $derived.by(() => {
+    if (!amount || !payInParts) return '';
+    const first = date.slice(0, 7);
+    const group = store.groupOf.get(categoryId)?.name;
+    return `About ${formatMoney(remainingPayments(amount, parts)[0], currency)} a month, ${monthName(first)} to ${monthName(addMonths(first, parts - 1))}${group ? `, in ${group}` : ''}. The 明細 adds the real fee later.`;
+  });
 
   // When the "to" account is a prepaid card with a top-up source, pay from it.
   // Only when the "to" account changes, so choosing another "From" by hand sticks.
@@ -145,6 +160,7 @@
         t.splits = parts;
       } else if (categoryId) t.categoryId = categoryId;
       if (kind === 'expense' && refund) t.refund = true;
+      if (canPayInParts && payInParts && parts > 1) t.instalments = parts;
       if (kind === 'expense' && inDollars && currency === 'JPY') {
         const cents = parseAmount(dollarsText, 'USD');
         if (!cents) return (error = 'Type the price in dollars.'), null;
@@ -307,6 +323,30 @@
           {#each store.openAccounts as a (a.id)}<option value={a.id}>{a.name}{a.currency === 'USD' ? ' ($)' : ''}</option>{/each}
         </select>
       </label>
+
+      {#if canPayInParts}
+        <div class="field">
+          <span class="label">How you pay</span>
+          <div class="seg" role="group" aria-label="How you pay">
+            <button type="button" class:on={!payInParts} aria-pressed={!payInParts} onclick={() => (payInParts = false)}>1回払い</button>
+            <button type="button" class:on={payInParts} aria-pressed={payInParts} onclick={() => (payInParts = true)}>分割払い</button>
+          </div>
+        </div>
+        {#if payInParts}
+          <div class="field">
+            <span class="label">Payments</span>
+            <div class="chips">
+              {#each COUNTS as c (c)}
+                <button type="button" class="chip" class:accent={parts === c} aria-pressed={parts === c} onclick={() => (parts = c)}>{c}</button>
+              {/each}
+            </div>
+          </div>
+          {#if partsNote}<p class="note-box"><Icon name="info" size={18} /><span>{partsNote}</span></p>{/if}
+        {/if}
+        {#if fromStatement}
+          <p class="xs muted m0">On the 明細: {fromStatement.count} payments, fee {formatMoney(fromStatement.fee, 'JPY')}. The budget uses these.</p>
+        {/if}
+      {/if}
     {/if}
 
     <div class="field">

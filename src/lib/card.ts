@@ -72,6 +72,11 @@ export function cardSpending(accountId: string, txs: Transaction[], from: string
   let sum = 0;
   for (const t of txs) {
     if (t.deleted || t.date < from || t.date > to || t.statementId) continue;
+    // A purchase marked as 分割 when added: only its first payment is in this bill.
+    if (t.kind === 'expense' && !t.refund && t.accountId === accountId && (t.instalments ?? 0) > 1) {
+      sum += remainingPayments(t.amount, t.instalments!)[0];
+      continue;
+    }
     for (const [id, delta] of effects(t)) {
       if (id !== accountId) continue;
       // Payments into the card (from the bank) aren't spending.

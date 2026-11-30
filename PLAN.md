@@ -98,7 +98,7 @@ Interest & dividends, Gifts, Other income.
   tags, receipt photo, split.
 - **Accounts:** net worth, accounts grouped by type, "Check a balance", import. Each account has its
   page; a card's page shows the next payment and the statement so far.
-- **Plan:** Budget · Bills (calendar and list) · Goals.
+- **Plan:** Budget (the monthly sheet) · Bills (calendar and list) · Goals.
 - **Stats:** period presets and charts (section 10).
 - **Import** and **Settings** (sync, preferences, categories, tags, rules, backup), as in Reading Log.
 
@@ -127,23 +127,27 @@ Interest & dividends, Gifts, Other income.
   it **estimated**. When the Rakuten 明細 is imported, the real yen amount replaces the estimate.
 - Exchange rates: Frankfurter (European Central Bank), jsDelivr fallback — Reading Log's `fx.ts`.
 
-## 7. Budgets
+## 7. Budget sheet (replaces per-category budgets and the payday month)
 
-- Monthly, per category, plus a total. The pace line shows where you'd expect to be today:
-  bills due so far plus an even share of everyday spending.
+Plan › Budget is a sheet for each month, an improved version of the spreadsheet:
+
+- **Groups** are your own bigger categories. A spending group holds several categories
+  (食費など = Groceries + Eating out + Cafés + Health & beauty); each category is in one group, so
+  every purchase lands in its group whatever it was paid with. A saving group says where money goes
+  (貯金 → MUFG, Tattoo → cash at home). Categories in no group show as "Not in a group".
+- **Amounts** are set "from this month on" (later months keep it) or "only this month" (Christmas).
+  A group can take its amount from the bills in its categories (固定費).
+- **Money in:** the salary paid on the last business day of the month before (expected from the last
+  one until it's added), other income in the month, and money lent that was paid back.
+- **Card purchases count in the month you buy them** (Rakuten takes the money the month after, shown
+  as a note). A purchase paid in **分割** counts one instalment a month in its group, fee included,
+  from the month it was bought: matched with the plan on the 明細 (same card and amount, within 3
+  days), or as chosen when adding it. Plans without a purchase in the app (bought before you started)
+  are their own line, the month before each payment is taken.
+- **Not planned yet** = money in − spending (the plan, or what was spent when more) − saving. Also:
+  spent and left per group with the pace line, payday countdown, savings now → after this month's
+  plan, and what money lent is still owed.
 - Over budget is shown with an icon and the amount in words, never by colour alone.
-- Optional roll-over of unspent amounts (off by default).
-
-## 7b. Payday month (from your spreadsheet)
-
-The Budget tab starts from the salary paid on the last business day of the month before (a Friday
-if the month ends on a weekend) and lists what goes out that month: rent, the Rakuten withdrawal
-(estimated until the 明細 arrives), Paidy, cash, set-asides such as a tattoo fund. What's left is
-the amount to save. Optional payslip breakdown (base, overtime, allowances, commute, taxes).
-
-- **Savings** can be split between accounts and cash kept at home.
-- **Money lent** to friends is its own kind of account: repayments reduce it, and a
-  "everything together" total counts savings plus money still owed to you, like the sheet's REAL TOTAL.
 
 ## 8. Bills, subscriptions and reminders
 

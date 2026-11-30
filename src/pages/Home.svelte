@@ -68,7 +68,7 @@
           {/each}
         </div>
       {/if}
-      <p class="xs muted">Budgets and the pace line come in the next stage.</p>
+      <a class="link" href="#/plan">{store.groups.length ? 'This month’s budget sheet' : 'Make a budget sheet'}<Icon name="fwd" size={16} /></a>
     </section>
 
     {#if coming.length}

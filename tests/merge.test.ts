@@ -37,6 +37,14 @@ describe('data files', () => {
     expect(parseFile(files.get('money.json')!).categories![0].name).toBe('Food');
   });
 
+  it('keeps budget groups in money.json', () => {
+    const c = emptyCollections();
+    c.groups = [{ id: 'g1', createdAt: '', updatedAt: '', name: '食費など', kind: 'spend', icon: 'cart', order: 0, categoryIds: ['c1'], amounts: [{ month: '2026-12', amount: 40000 }] }];
+    const main = toFiles(c).get('money.json')!;
+    expect(main).toContain('"schema": 5');
+    expect(parseFile(main).groups).toEqual(c.groups);
+  });
+
   it('writes the same text for the same data, whatever the order', () => {
     const a = emptyCollections();
     a.transactions = [tx('t1', '2026-10-01'), tx('t2', '2026-10-02')];

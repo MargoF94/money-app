@@ -11,6 +11,9 @@
   import Accounts from './pages/Accounts.svelte';
   import Activity from './pages/Activity.svelte';
   import BillForm from './pages/BillForm.svelte';
+  import GroupForm from './pages/GroupForm.svelte';
+  import GroupPage from './pages/GroupPage.svelte';
+  import Groups from './pages/Groups.svelte';
   import Plan from './pages/Plan.svelte';
   import Home from './pages/Home.svelte';
   import Settings from './pages/Settings.svelte';
@@ -45,7 +48,7 @@
     { href: '#/activity', icon: 'list', label: 'Activity', match: (s: string[]) => s[0] === 'activity' || s[0] === 'tx' },
     { href: '#/add', icon: 'plus', label: 'Add', match: (s: string[]) => s[0] === 'add' },
     { href: '#/accounts', icon: 'wallet', label: 'Accounts', match: (s: string[]) => s[0] === 'accounts' || s[0] === 'account' },
-    { href: '#/plan', icon: 'calendar', label: 'Plan', match: (s: string[]) => s[0] === 'plan' || s[0] === 'bill' },
+    { href: '#/plan', icon: 'calendar', label: 'Plan', match: (s: string[]) => ['plan', 'bill', 'group', 'groups'].includes(s[0]) },
     { href: '#/stats', icon: 'chart', label: 'Stats', match: (s: string[]) => s[0] === 'stats' },
   ];
   // Phones show Settings as a gear in the top bar; the sidebar lists it.
@@ -108,6 +111,14 @@
       <BillForm />
     {:else if seg[0] === 'bill' && seg[1]}
       {#key seg[1]}<BillForm id={seg[1]} />{/key}
+    {:else if seg[0] === 'groups'}
+      <Groups />
+    {:else if seg[0] === 'group' && seg[1] === 'new'}
+      {#key router.route.query.toString()}<GroupForm />{/key}
+    {:else if seg[0] === 'group' && seg[1] && seg[2] === 'edit'}
+      {#key seg[1]}<GroupForm id={seg[1]} />{/key}
+    {:else if seg[0] === 'group' && seg[1]}
+      {#key seg[1] + router.route.query.toString()}<GroupPage id={seg[1]} />{/key}
     {:else if seg[0] === 'stats'}
       <Stats />
     {:else if seg[0] === 'settings'}

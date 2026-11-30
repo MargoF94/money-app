@@ -6,8 +6,9 @@ import { duePayments } from './bills';
 import { dueWithdrawals, withdrawalId } from './card';
 import { balances } from './ledger';
 import { emptyCollections, mergeCollections } from './merge';
+import { groupOfCategory, instalmentPlans, orderedGroups, spreadPurchases, starterGroups } from './sheet';
 import { COLLECTION_NAMES } from './types';
-import type { Account, BaseRecord, Bill, Budget, Category, CollectionName, Collections, Goal, Settings, Statement, Transaction } from './types';
+import type { Account, BaseRecord, Bill, Budget, Category, CollectionName, Collections, Goal, Group, Settings, Statement, Transaction } from './types';
 import { collator, nowIso, today } from './util';
 
 type Listener = () => void;
@@ -45,6 +46,12 @@ class Store {
 
   budgets = $derived(this.data.budgets.filter((b) => !b.deleted));
   goals = $derived(this.data.goals.filter((g) => !g.deleted).sort((a, b) => Number(!!a.done) - Number(!!b.done) || collator.compare(a.name, b.name)));
+
+  /** Budget groups in the order you set. */
+  groups = $derived(orderedGroups(this.data.groups));
+  groupOf = $derived(groupOfCategory(this.groups));
+  /** Card purchases paid in instalments (分割), and statement plans without a purchase in the app. */
+  instalments = $derived(spreadPurchases(this.data.transactions, instalmentPlans(this.statements)));
 
   settings = $derived<Settings>(this.data.settings.find((s) => s.id === 'settings' && !s.deleted) ?? defaultSettings(SEED_TIME));
 
@@ -276,6 +283,34 @@ class Store {
 
   async deleteGoal(g: Goal): Promise<void> {
     await this.remove('goals', [g]);
+  }
+
+  /** Saves a group; its categories leave any other group (a category is in one group). */
+  async saveGroup(g: Group): Promise<void> {
+    const mine = new Set(g.kind === 'spend' ? (g.categoryIds ?? []) : []);
+    const others = this.groups
+      .filter((x) => x.id !== g.id && x.kind === 'spend' && x.categoryIds?.some((c) => mine.has(c)))
+      .map((x) => ({ ...x, categoryIds: x.categoryIds!.filter((c) => !mine.has(c)) }));
+    await this.put('groups', [g, ...others]);
+  }
+
+  async deleteGroup(g: Group): Promise<void> {
+    await this.remove('groups', [g]);
+  }
+
+  /** Moves a group one place up or down among groups of its kind. */
+  async moveGroup(g: Group, dir: -1 | 1): Promise<void> {
+    const list = this.groups.filter((x) => x.kind === g.kind);
+    const i = list.findIndex((x) => x.id === g.id);
+    const j = i + dir;
+    if (i < 0 || j < 0 || j >= list.length) return;
+    [list[i], list[j]] = [list[j], list[i]];
+    await this.put('groups', list.map((x, k) => ({ ...x, order: k })).filter((x) => x.order !== this.groups.find((y) => y.id === x.id)?.order));
+  }
+
+  /** The suggested groups, made from the default categories (and any category budgets set before). */
+  async addStarterGroups(month: string): Promise<void> {
+    await this.put('groups', starterGroups(this.categories, this.accounts, this.budgets, month, nowIso()));
   }
 
   async saveSettings(patch: Partial<Settings>): Promise<void> {

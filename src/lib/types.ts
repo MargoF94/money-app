@@ -83,6 +83,8 @@ export interface Transaction extends BaseRecord {
   billDate?: string;
   /** Added automatically for a card statement's withdrawal. */
   statementId?: string;
+  /** Card purchases: paid in this many instalments (分割払い), as chosen when adding it. A statement's plan then gives the real amounts. */
+  instalments?: number;
 }
 
 export type CategoryKind = 'expense' | 'income';
@@ -166,6 +168,32 @@ export interface Goal extends BaseRecord {
   priority?: number;
 }
 
+export type GroupKind = 'spend' | 'save';
+
+/** A planned amount from a month on, or (once) for that month only. */
+export interface PlanAmount {
+  month: string; // YYYY-MM
+  amount: number; // yen
+  once?: boolean;
+}
+
+/**
+ * A group on the monthly budget sheet: your own bigger category. A spending group counts what
+ * you spend in its categories (each category is in one group); a saving group counts money
+ * moved into its account (savings, cash at home…).
+ */
+export interface Group extends BaseRecord {
+  name: string;
+  kind: GroupKind;
+  icon: string;
+  order: number;
+  categoryIds?: string[];
+  accountId?: string;
+  /** Spending groups: the plan is the bills due that month in its categories. */
+  fromBills?: boolean;
+  amounts: PlanAmount[];
+}
+
 export type Theme = 'system' | 'light' | 'dark';
 
 export interface Settings extends BaseRecord {
@@ -184,6 +212,7 @@ export interface MainCollections {
   statements: Statement[];
   budgets: Budget[];
   goals: Goal[];
+  groups: Group[];
 }
 
 export interface Collections extends MainCollections {
@@ -192,9 +221,9 @@ export interface Collections extends MainCollections {
 
 export type CollectionName = keyof Collections;
 
-export const MAIN_COLLECTIONS: (keyof MainCollections)[] = ['accounts', 'categories', 'tags', 'settings', 'bills', 'statements', 'budgets', 'goals'];
+export const MAIN_COLLECTIONS: (keyof MainCollections)[] = ['accounts', 'categories', 'tags', 'settings', 'bills', 'statements', 'budgets', 'goals', 'groups'];
 export const COLLECTION_NAMES: CollectionName[] = [...MAIN_COLLECTIONS, 'transactions'];
 
-/** Bumped when a collection is added, so older app versions refuse newer data instead of dropping it. 2 added `bills`, 3 `statements`, 4 `budgets` and `goals`. */
-export const SCHEMA = 4;
+/** Bumped when a collection is added, so older app versions refuse newer data instead of dropping it. 2 added `bills`, 3 `statements`, 4 `budgets` and `goals`, 5 `groups`. */
+export const SCHEMA = 5;
 export const APP_ID = 'money-log';
