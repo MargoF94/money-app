@@ -1,11 +1,13 @@
 <script lang="ts">
   import { untrack } from 'svelte';
   import Icon from '../components/Icon.svelte';
+  import Suggest from '../components/Suggest.svelte';
   import { DEFAULT_FOREIGN_FEE } from '../lib/constants';
   import { estimateYen, yenPerDollar } from '../lib/fx';
   import { remainingPayments } from '../lib/import/rakuten';
   import { formatMoney, parseAmount, symbolOf, toInput } from '../lib/money';
   import { router } from '../lib/router.svelte';
+  import { noteSuggestions, payeeSuggestions } from '../lib/suggest';
   import { store } from '../lib/store.svelte';
   import { toasts } from '../lib/toast.svelte';
   import type { Transaction, TxKind } from '../lib/types';
@@ -76,6 +78,10 @@
   const catKind = $derived(kind === 'income' ? 'income' : 'expense');
   const allCats = $derived(store.frequentCategories(catKind));
   const shownCats = $derived(showAll ? allCats : allCats.slice(0, 7));
+
+  // Payees and notes used before, offered in a drop-down.
+  const payeeList = $derived(kind === 'transfer' ? [] : payeeSuggestions(store.transactions, kind, (id) => store.category(id)));
+  const noteList = $derived(noteSuggestions(store.transactions, kind, payee));
 
   const splitTotal = $derived(splits.reduce((s, x) => s + (parseAmount(x.text, currency) ?? 0), 0));
 
@@ -359,13 +365,16 @@
     </div>
 
     {#if kind !== 'transfer'}
-      <label class="field"><span>{kind === 'income' ? 'From' : 'Payee'}</span>
-        <input list="payees" autocomplete="off" bind:value={payee} onchange={pickPayee} placeholder="e.g. Lawson" />
-        <datalist id="payees">{#each store.payees.slice(0, 200) as p (p.name)}<option value={p.name}></option>{/each}</datalist>
-      </label>
+      <div class="field">
+        <label class="label" for="payee">{kind === 'income' ? 'From' : 'Payee'}</label>
+        <Suggest id="payee" bind:value={payee} options={payeeList} listLabel="Used before" placeholder="e.g. Lawson" onpick={pickPayee} onchange={pickPayee} />
+      </div>
     {/if}
 
-    <label class="field"><span>Note</span><input bind:value={note} placeholder="Optional" /></label>
+    <div class="field">
+      <label class="label" for="note">Note</label>
+      <Suggest id="note" bind:value={note} options={noteList} listLabel="Notes used before" placeholder="Optional" />
+    </div>
 
     {#if kind === 'expense'}
       <div class="row">
