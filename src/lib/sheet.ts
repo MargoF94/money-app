@@ -48,6 +48,22 @@ export function groupOfCategory(groups: Group[]): Map<string, Group> {
   return map;
 }
 
+/** The group a purchase counts in: the one it was marked for (e.g. Christmas presents), else its category's group. */
+export function groupForItem(it: SpendItem, byId: Map<string, Group>, byCategory: Map<string, Group>): Group | undefined {
+  const marked = it.tx.groupId ? byId.get(it.tx.groupId) : undefined;
+  return marked && !marked.deleted && marked.kind === 'spend' ? marked : byCategory.get(it.categoryId);
+}
+
+/** A plan for one month only, like Christmas presents in December: every amount it has is for a single month. */
+export function isOneMonth(g: Group): boolean {
+  return g.amounts.length > 0 && g.amounts.every((a) => a.once);
+}
+
+/** The plans a purchase in a month can be marked for: spending groups without categories that have an amount then. */
+export function plansToMark(groups: Group[], month: string): Group[] {
+  return orderedGroups(groups).filter((g) => g.kind === 'spend' && !g.categoryIds?.length && planFor(g, month) !== undefined);
+}
+
 // ---- 分割払い -------------------------------------------------------------------------------------
 
 /** One 分割 plan from the card statements, with every payment (seen on a statement, or still to come). */
@@ -205,6 +221,7 @@ export interface SpendLine {
   group: Group;
   planned?: number; // undefined: no amount for this month
   spent: number;
+  count: number; // purchases that counted in it
   bills: BillDue[]; // groups that take their amount from bills
 }
 
@@ -313,16 +330,20 @@ export function buildSheet(month: string, data: SheetData, today: string): Sheet
   const yen = new Set(data.accounts.filter((a) => a.currency === 'JPY').map((a) => a.id));
   const groups = orderedGroups(data.groups);
   const owner = groupOfCategory(groups);
+  const byId = new Map(groups.map((g) => [g.id, g]));
   // A group you haven't given an amount yet still shows this month and later, so you can set it.
   const unset = (g: Group) => g.amounts.length === 0 && !g.fromBills && month >= today.slice(0, 7);
 
   const items = monthSpending(month, data.transactions, data.spread, yen);
   const byGroup = new Map<string, number>();
+  const counted = new Map<string, Set<string>>();
   const loose = new Map<string, number>();
   for (const it of items) {
-    const g = owner.get(it.categoryId);
-    if (g) byGroup.set(g.id, (byGroup.get(g.id) ?? 0) + it.amount);
-    else loose.set(it.categoryId, (loose.get(it.categoryId) ?? 0) + it.amount);
+    const g = groupForItem(it, byId, owner);
+    if (g) {
+      byGroup.set(g.id, (byGroup.get(g.id) ?? 0) + it.amount);
+      counted.set(g.id, (counted.get(g.id) ?? new Set()).add(it.tx.id));
+    } else loose.set(it.categoryId, (loose.get(it.categoryId) ?? 0) + it.amount);
   }
 
   const paid = new Set(data.transactions.filter((t) => !t.deleted && t.billId).map((t) => `${t.billId}|${t.billDate}`));
@@ -340,7 +361,7 @@ export function buildSheet(month: string, data: SheetData, today: string): Sheet
     const planned = g.fromBills ? bills.reduce((s, b) => s + b.bill.amount, 0) : planFor(g, month);
     const spent = byGroup.get(g.id) ?? 0;
     if (!planned && !spent && !unset(g)) continue;
-    spend.push({ group: g, planned, spent, bills });
+    spend.push({ group: g, planned, spent, count: counted.get(g.id)?.size ?? 0, bills });
   }
 
   // Older 分割: Rakuten takes each payment the month after it counts, like any card purchase.
@@ -392,13 +413,20 @@ export function buildSheet(month: string, data: SheetData, today: string): Sheet
 }
 
 /** What a group's categories took in each of the months before (for setting its amount). */
-export function spentBefore(group: Group, month: string, n: number, data: Pick<SheetData, 'accounts' | 'transactions' | 'spread'>): { month: string; spent: number }[] {
+export function spentBefore(
+  group: Group,
+  month: string,
+  n: number,
+  data: Pick<SheetData, 'accounts' | 'transactions' | 'spread' | 'groups'>,
+): { month: string; spent: number }[] {
   const yen = new Set(data.accounts.filter((a) => a.currency === 'JPY').map((a) => a.id));
-  const cats = new Set(group.categoryIds ?? []);
+  const groups = orderedGroups(data.groups);
+  const byId = new Map(groups.map((g) => [g.id, g]));
+  const owner = groupOfCategory(groups);
   return Array.from({ length: n }, (_, i) => addMonths(month, i - n)).map((m) => ({
     month: m,
     spent: monthSpending(m, data.transactions, data.spread, yen)
-      .filter((it) => cats.has(it.categoryId))
+      .filter((it) => groupForItem(it, byId, owner)?.id === group.id)
       .reduce((s, it) => s + it.amount, 0),
   }));
 }

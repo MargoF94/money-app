@@ -129,7 +129,7 @@
           {#if l.planned}
             <span class="track">
               <span class="fill" class:over={l.spent > l.planned} style:width="{pct(l.spent, l.planned)}%"></span>
-              {#if current && !l.group.fromBills && p > 0 && p < 1}<span class="pace" style:left="{p * 100}%"></span>{/if}
+              {#if current && !l.group.fromBills && l.group.categoryIds?.length && p > 0 && p < 1}<span class="pace" style:left="{p * 100}%"></span>{/if}
             </span>
           {/if}
           <span class="grp-foot">
@@ -139,7 +139,10 @@
                     {formatDate(b.date).replace(/^\w+ /, '')}{/if}{/each}
               </span>
             {:else}
-              <span class="ellipsis">{catNames(l.group.categoryIds) || 'No categories'}</span>
+              <span class="ellipsis"
+                >{l.group.amounts.some((a) => a.once && a.month === month) ? `${monthName} only · ` : ''}{catNames(l.group.categoryIds) ||
+                  (l.count ? plural(l.count, 'purchase') : 'Mark purchases for it when you add them')}</span
+              >
             {/if}
             {#if l.planned === undefined}
               <span class="link-text">Set an amount</span>

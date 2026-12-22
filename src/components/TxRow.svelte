@@ -26,6 +26,8 @@
       if (tx.splits?.length) parts.push(`Split: ${tx.splits.map((s) => store.category(s.categoryId)?.name ?? '?').join(', ')}`);
       else if (tx.payee?.trim() && category) parts.push(category.name);
       if (tx.refund) parts.push('refund');
+      const plan = tx.groupId ? store.groupsById.get(tx.groupId) : undefined;
+      if (plan) parts.push(`for ${plan.name}`);
       if (!accountId) parts.push(account?.name ?? '?');
     }
     if (showDate) parts.push(formatDate(tx.date));

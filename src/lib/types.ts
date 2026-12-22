@@ -85,6 +85,8 @@ export interface Transaction extends BaseRecord {
   statementId?: string;
   /** Card purchases: paid in this many instalments (分割払い), as chosen when adding it. A statement's plan then gives the real amounts. */
   instalments?: number;
+  /** Counts for this budget group instead of its category's group, e.g. a present marked for "Christmas presents". */
+  groupId?: string;
 }
 
 export type CategoryKind = 'expense' | 'income';
@@ -179,8 +181,9 @@ export interface PlanAmount {
 
 /**
  * A group on the monthly budget sheet: your own bigger category. A spending group counts what
- * you spend in its categories (each category is in one group); a saving group counts money
- * moved into its account (savings, cash at home…).
+ * you spend in its categories (each category is in one group) and purchases marked for it; one
+ * without categories is a plan such as Christmas presents, often for one month only. A saving
+ * group counts money moved into its account (savings, cash at home…).
  */
 export interface Group extends BaseRecord {
   name: string;

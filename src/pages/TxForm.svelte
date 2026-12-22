@@ -7,6 +7,7 @@
   import { remainingPayments } from '../lib/import/rakuten';
   import { formatMoney, parseAmount, symbolOf, toInput } from '../lib/money';
   import { router } from '../lib/router.svelte';
+  import { plansToMark } from '../lib/sheet';
   import { noteSuggestions, payeeSuggestions } from '../lib/suggest';
   import { store } from '../lib/store.svelte';
   import { toasts } from '../lib/toast.svelte';
@@ -67,6 +68,8 @@
   let error = $state('');
   // Card purchases: 1回払い, or 分割払い in a number of payments (the statement gives the real amounts later).
   const COUNTS = [3, 5, 6, 10, 12, 15, 18, 20, 24];
+  // A plan for this month (Christmas presents…) that the purchase counts for, instead of its category's group.
+  let groupId = $state(existing?.groupId ?? q.get('for') ?? '');
   let payInParts = $state((existing?.instalments ?? 0) > 1);
   let parts = $state(existing?.instalments ?? 3);
 
@@ -85,6 +88,12 @@
 
   const splitTotal = $derived(splits.reduce((s, x) => s + (parseAmount(x.text, currency) ?? 0), 0));
 
+  const markable = $derived.by(() => {
+    if (kind !== 'expense') return [];
+    const list = plansToMark(store.groups, date.slice(0, 7));
+    const chosen = store.groupsById.get(groupId);
+    return chosen && chosen.kind === 'spend' && !list.includes(chosen) ? [...list, chosen] : list;
+  });
   const canPayInParts = $derived(kind === 'expense' && account?.type === 'card' && !refund);
   const fromStatement = $derived(existing ? store.instalments.spread.get(existing.id)?.plan : undefined);
   const monthName = (m: string) => formatMonth(m).split(' ')[0];
@@ -167,6 +176,7 @@
       } else if (categoryId) t.categoryId = categoryId;
       if (kind === 'expense' && refund) t.refund = true;
       if (canPayInParts && payInParts && parts > 1) t.instalments = parts;
+      if (kind === 'expense' && groupId && markable.some((g) => g.id === groupId)) t.groupId = groupId;
       if (kind === 'expense' && inDollars && currency === 'JPY') {
         const cents = parseAmount(dollarsText, 'USD');
         if (!cents) return (error = 'Type the price in dollars.'), null;
@@ -321,6 +331,22 @@
               </button>
             {/if}
           </div>
+        </div>
+      {/if}
+
+      {#if markable.length}
+        <div class="field">
+          <span class="label">Counts for</span>
+          <div class="chips">
+            {#each markable as g (g.id)}
+              <button type="button" class="chip" class:accent={groupId === g.id} aria-pressed={groupId === g.id} onclick={() => (groupId = groupId === g.id ? '' : g.id)}>
+                <Icon name={g.icon} size={16} />{g.name}
+              </button>
+            {/each}
+          </div>
+          <span class="xs muted">
+            {groupId ? 'It counts in this plan on the budget sheet, not in its category’s group.' : 'Optional: tap a plan for this month if it’s for it.'}
+          </span>
         </div>
       {/if}
 

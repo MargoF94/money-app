@@ -5,7 +5,7 @@
   import { formatMoney, parseAmount, toInput } from '../lib/money';
   import { monthEnd, pace } from '../lib/plan';
   import { router } from '../lib/router.svelte';
-  import { buildSheet, monthSpending, planFor, setPlan, spentBefore, type SpendItem } from '../lib/sheet';
+  import { buildSheet, groupForItem, monthSpending, planFor, setPlan, spentBefore, type SpendItem } from '../lib/sheet';
   import { store } from '../lib/store.svelte';
   import { toasts } from '../lib/toast.svelte';
   import { formatDate, formatMonth, MONTHS, plural, today } from '../lib/util';
@@ -38,7 +38,8 @@
   const money = (n: number) => formatMoney(n, 'JPY');
 
   const p = pace(month, now);
-  const showPace = $derived(month === now.slice(0, 7) && !g?.fromBills && !!planned && p > 0 && p < 1);
+  // A plan without categories (Christmas presents) is one purchase or a few, so no pace line.
+  const showPace = $derived(month === now.slice(0, 7) && !g?.fromBills && !!g?.categoryIds?.length && !!planned && p > 0 && p < 1);
   const pct = $derived(planned ? Math.min(100, Math.max(0, (spent / planned) * 100)) : 0);
   const catNames = $derived(
     (g?.categoryIds ?? [])
@@ -51,7 +52,9 @@
   const yen = $derived(new Set(store.accounts.filter((a) => a.currency === 'JPY').map((a) => a.id)));
   const items = $derived<SpendItem[]>(
     g?.kind === 'spend'
-      ? monthSpending(month, store.data.transactions, store.instalments.spread, yen).filter((it) => store.groupOf.get(it.categoryId)?.id === id)
+      ? monthSpending(month, store.data.transactions, store.instalments.spread, yen).filter(
+          (it) => groupForItem(it, store.groupsById, store.groupOf)?.id === id,
+        )
       : [],
   );
   const days = $derived.by(() => {
@@ -109,7 +112,11 @@
             {/if}
           </div>
         {/if}
-        <p class="xs muted m0">{catNames || 'No categories yet'}.{showPace ? ' The line marks an even share for today.' : ''}</p>
+        <p class="xs muted m0">
+          {catNames ? `${catNames}, and purchases you mark for it.` : 'Counts the purchases you mark for it when you add them.'}{showPace
+            ? ' The line marks an even share for today.'
+            : ''}
+        </p>
       </section>
 
       {#if g.fromBills}
@@ -169,6 +176,9 @@
       </div>
       {#if items.length === 0}
         <p class="small muted m0">Nothing in {monthName} yet.</p>
+      {/if}
+      {#if !g.categoryIds?.length}
+        <a class="btn" href="#/add?for={g.id}"><Icon name="plus" size={18} />Add a purchase for {g.name}</a>
       {/if}
       {#each days as [date, list] (date)}
         <div class="day-head">{formatDate(date)}</div>

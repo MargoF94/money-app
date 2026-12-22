@@ -137,6 +137,10 @@ Plan › Budget is a sheet for each month, an improved version of the spreadshee
   (貯金 → MUFG, Tattoo → cash at home). Categories in no group show as "Not in a group".
 - **Amounts** are set "from this month on" (later months keep it) or "only this month" (Christmas).
   A group can take its amount from the bills in its categories (固定費).
+- **Plans for one month** ("Add something just for December"): Christmas presents in December, an
+  AirPods case in January. They need no categories: when adding a purchase, "Counts for" marks it for
+  the plan, and it counts there instead of in its category's group. They show only in their month;
+  the Groups page lists them under "Just for one month".
 - **Money in:** the salary paid on the last business day of the month before (expected from the last
   one until it's added), other income in the month, and money lent that was paid back.
 - **Card purchases count in the month you buy them** (Rakuten takes the money the month after, shown

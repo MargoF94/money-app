@@ -50,6 +50,7 @@ class Store {
   /** Budget groups in the order you set. */
   groups = $derived(orderedGroups(this.data.groups));
   groupOf = $derived(groupOfCategory(this.groups));
+  groupsById = $derived(new Map(this.groups.map((g) => [g.id, g])));
   /** Card purchases paid in instalments (分割), and statement plans without a purchase in the app. */
   instalments = $derived(spreadPurchases(this.data.transactions, instalmentPlans(this.statements)));
 
@@ -310,9 +311,9 @@ class Store {
     await this.remove('groups', [g]);
   }
 
-  /** Moves a group one place up or down among groups of its kind. */
-  async moveGroup(g: Group, dir: -1 | 1): Promise<void> {
-    const list = this.groups.filter((x) => x.kind === g.kind);
+  /** Moves a group one place up or down in a list (by default all groups of its kind). */
+  async moveGroup(g: Group, dir: -1 | 1, shown?: Group[]): Promise<void> {
+    const list = [...(shown ?? this.groups.filter((x) => x.kind === g.kind))];
     const i = list.findIndex((x) => x.id === g.id);
     const j = i + dir;
     if (i < 0 || j < 0 || j >= list.length) return;

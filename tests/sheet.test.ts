@@ -109,10 +109,10 @@ describe('the budget sheet', () => {
   });
 
   it('counts spending in its group however it was paid', () => {
-    expect(sheet.spend.map((l) => [l.group.id, l.planned, l.spent])).toEqual([
-      ['fixed', 73000, 70000],
-      ['food', 40000, 6000 + 2000 + 1000 - 500],
-      ['fun', 10000, 2000 + 11000],
+    expect(sheet.spend.map((l) => [l.group.id, l.planned, l.spent, l.count])).toEqual([
+      ['fixed', 73000, 70000, 1],
+      ['food', 40000, 6000 + 2000 + 1000 - 500, 4],
+      ['fun', 10000, 2000 + 11000, 2],
     ]);
     expect(sheet.spend[0].bills.map((b) => [b.bill.id, b.date, b.paid])).toEqual([
       ['rent', '2026-12-01', true],
@@ -143,7 +143,7 @@ describe('the budget sheet', () => {
   });
 
   it('lists how much a group took in the months before', () => {
-    expect(spentBefore(groups[1], '2026-12', 2, data({ transactions }))).toEqual([
+    expect(spentBefore(groups[1], '2026-12', 2, data({ groups, transactions }))).toEqual([
       { month: '2026-10', spent: 0 },
       { month: '2026-11', spent: 4000 },
     ]);
@@ -245,5 +245,46 @@ describe('starter groups', () => {
     ]);
     expect(gs[4].accountId).toBe('mufg');
     expect(gs[0].fromBills).toBe(true);
+  });
+});
+
+describe('plans for one month', () => {
+  const xmas = group('xmas', { name: 'Christmas presents', order: 5, amounts: [{ month: '2026-12', amount: 30000, once: true }] });
+  const airpods = group('airpods', { name: 'AirPods case', order: 6, amounts: [{ month: '2027-01', amount: 5000, once: true }] });
+  const fun = group('fun', { name: '遊び', order: 1, categoryIds: ['cat-gifts', 'cat-shopping'], amounts: [{ month: '2026-11', amount: 10000 }] });
+  const groups = [fun, xmas, airpods];
+  const transactions = [
+    tx({ id: 'p1', accountId: 'card', categoryId: 'cat-gifts', amount: 8000, date: '2026-12-12', groupId: 'xmas' }),
+    tx({ id: 'p2', accountId: 'card', categoryId: 'cat-gifts', amount: 6500, date: '2026-12-15', groupId: 'xmas' }),
+    tx({ id: 'p3', accountId: 'card', categoryId: 'cat-gifts', amount: 2000, date: '2026-12-16' }), // not marked: its category's group
+    tx({ id: 'p4', accountId: 'card', categoryId: 'cat-shopping', amount: 5200, date: '2027-01-08', groupId: 'airpods' }),
+  ];
+
+  it('count the purchases marked for them, not in their category’s group', () => {
+    const dec = buildSheet('2026-12', data({ groups, transactions }), '2026-12-22');
+    expect(dec.spend.map((l) => [l.group.id, l.planned, l.spent, l.count])).toEqual([
+      ['fun', 10000, 2000, 1],
+      ['xmas', 30000, 14500, 2],
+    ]);
+    const jan = buildSheet('2027-01', data({ groups, transactions }), '2026-12-22');
+    expect(jan.spend.map((l) => [l.group.id, l.planned, l.spent])).toEqual([
+      ['fun', 10000, 0],
+      ['airpods', 5000, 5200],
+    ]);
+    // Only in their month.
+    expect(buildSheet('2027-02', data({ groups, transactions }), '2026-12-22').spend.map((l) => l.group.id)).toEqual(['fun']);
+  });
+
+  it('are offered for marking a purchase in their month only', async () => {
+    const { isOneMonth, plansToMark } = await import('../src/lib/sheet');
+    expect(plansToMark(groups, '2026-12').map((g) => g.id)).toEqual(['xmas']);
+    expect(plansToMark(groups, '2027-01').map((g) => g.id)).toEqual(['airpods']);
+    expect([isOneMonth(xmas), isOneMonth(fun)]).toEqual([true, false]);
+    expect(spentBefore(xmas, '2027-01', 1, data({ groups, transactions }))).toEqual([{ month: '2026-12', spent: 14500 }]);
+  });
+
+  it('ignore a mark for a group that was deleted', () => {
+    const s = buildSheet('2026-12', data({ groups: [fun, { ...xmas, deleted: true }], transactions }), '2026-12-22');
+    expect(s.spend.map((l) => [l.group.id, l.spent])).toEqual([['fun', 16500]]);
   });
 });

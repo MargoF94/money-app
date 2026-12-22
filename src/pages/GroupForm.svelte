@@ -11,7 +11,8 @@
   import type { AccountType, Group, GroupKind } from '../lib/types';
   import { formatMonth, newId, nowIso, today } from '../lib/util';
 
-  // Make or change a group: a spending group (its categories) or a saving group (its account).
+  // Make or change a group: a spending group (its categories, or purchases you mark for it, like
+  // Christmas presents) or a saving group (its account). "Just for <month>" opens it for one month.
   let { id }: { id?: string } = $props();
 
   const existing = untrack(() => (id ? store.groups.find((g) => g.id === id) : undefined));
@@ -34,7 +35,10 @@
   );
   const before = existing ? planFor(existing, month) : undefined;
   let amountText = $state(toInput(before, 'JPY'));
-  let only = $state(!existing && q.get('once') === '1');
+  const oneMonth = !existing && q.get('once') === '1';
+  let only = $state(oneMonth);
+  // Categories are optional: a plan like Christmas presents counts the purchases you mark for it.
+  let showCats = $state(existing ? !!existing.categoryIds?.length : !oneMonth || !!preset);
   let error = $state('');
 
   const inOther = (catId: string) => {
@@ -53,7 +57,6 @@
   async function save() {
     error = '';
     if (!name.trim()) return void (error = 'Give the group a name.');
-    if (kind === 'spend' && !picked.length) return void (error = 'Pick at least one category. To keep money aside instead, make it a saving group.');
     const account = store.account(accountId);
     if (kind === 'save' && !account) return void (error = 'Choose where the money goes.');
     const text = amountText.trim();
@@ -66,14 +69,15 @@
       updatedAt: now,
       name: name.trim(),
       kind,
-      icon: kind === 'spend' ? (store.category(picked[0])?.icon ?? 'grid') : (ACCOUNT_ICON[account!.type] ?? 'safe'),
+      icon: kind === 'spend' ? (store.category(picked[0])?.icon ?? 'target') : (ACCOUNT_ICON[account!.type] ?? 'safe'),
       categoryIds: kind === 'spend' ? picked : undefined,
       accountId: kind === 'save' ? accountId : undefined,
-      fromBills: kind === 'spend' && fromBills ? true : undefined,
+      fromBills: kind === 'spend' && fromBills && picked.length ? true : undefined,
     };
-    if (!(kind === 'spend' && fromBills) && amount !== undefined && (amount !== before || only)) g = setPlan(g, month, amount, only);
+    const billsPlan = kind === 'spend' && fromBills && picked.length > 0;
+    if (!billsPlan && amount !== undefined && (amount !== before || only)) g = setPlan(g, month, amount, only);
     await store.saveGroup(g);
-    toasts.show(existing ? 'Saved.' : 'Group added.');
+    toasts.show(existing ? 'Saved.' : oneMonth && only ? `Planned for ${monthName}.` : 'Group added.');
     router.back('/groups');
   }
 
@@ -86,12 +90,12 @@
 </script>
 
 <div class="head row between">
-  <h1>{existing ? 'Edit group' : 'New group'}</h1>
+  <h1>{existing ? 'Edit group' : oneMonth ? `Just for ${monthName}` : 'New group'}</h1>
   <button type="button" class="btn ghost icon" aria-label="Close" onclick={() => router.back('/groups')}><Icon name="close" /></button>
 </div>
 
 <form class="stack form" onsubmit={(e) => (e.preventDefault(), save())}>
-  <label class="field"><span>Name</span><input bind:value={name} placeholder="e.g. 食費など, Travel, Tattoo" /></label>
+  <label class="field"><span>Name</span><input bind:value={name} placeholder={oneMonth ? 'e.g. Christmas presents, AirPods case' : 'e.g. 食費など, Travel, Tattoo'} /></label>
 
   {#if !existing}
     <div class="field">
@@ -100,13 +104,13 @@
         <button type="button" class:on={kind === 'spend'} aria-pressed={kind === 'spend'} onclick={() => (kind = 'spend')}>Spending</button>
         <button type="button" class:on={kind === 'save'} aria-pressed={kind === 'save'} onclick={() => (kind = 'save')}>Saving</button>
       </div>
-      <span class="xs muted">{kind === 'spend' ? 'Counts what you spend in its categories.' : 'Counts money you move into an account: savings, or cash you keep aside.'}</span>
+      <span class="xs muted">{kind === 'spend' ? 'Money you plan to spend.' : 'Money you move into an account: savings, or cash you keep aside.'}</span>
     </div>
   {/if}
 
-  {#if kind === 'spend'}
+  {#if kind === 'spend' && showCats}
     <div class="field">
-      <span class="label">Categories in it</span>
+      <span class="label">Categories in it{picked.length ? '' : ' (optional)'}</span>
       <div class="cats">
         {#each cats as c (c.id)}
           {@const other = picked.includes(c.id) ? undefined : inOther(c.id)}
@@ -117,10 +121,17 @@
       </div>
       <span class="xs muted">Picking one that is in another group moves it here.</span>
     </div>
-    <label class="check"><input type="checkbox" bind:checked={fromBills} /> Use the amount of my bills in these categories</label>
-    {#if fromBills}
-      <p class="xs muted m0">Bills in these categories in {monthName}: {formatMoney(billsAmount, 'JPY')}. Add or change them under Plan › Bills.</p>
+    {#if picked.length}
+      <label class="check"><input type="checkbox" bind:checked={fromBills} /> Use the amount of my bills in these categories</label>
+      {#if fromBills}
+        <p class="xs muted m0">Bills in these categories in {monthName}: {formatMoney(billsAmount, 'JPY')}. Add or change them under Plan › Bills.</p>
+      {/if}
+    {:else}
+      <p class="xs muted m0">Without categories, it counts the purchases you mark for it when you add them.</p>
     {/if}
+  {:else if kind === 'spend'}
+    <p class="xs muted m0">When you add a purchase, mark it for “{name.trim() || 'this'}”: it counts here instead of in its category’s group.</p>
+    <div><button type="button" class="btn small" onclick={() => (showCats = true)}><Icon name="grid" size={16} />Count some categories too</button></div>
   {:else}
     <label class="field">
       <span>Put the money into</span>
@@ -130,7 +141,7 @@
     </label>
   {/if}
 
-  {#if !(kind === 'spend' && fromBills)}
+  {#if !(kind === 'spend' && fromBills && picked.length)}
     <label class="field"><span>Amount for {monthName} (¥)</span><input inputmode="numeric" placeholder="0" bind:value={amountText} /></label>
     <div class="radios" role="radiogroup" aria-label="When the amount applies">
       <label class="check"><input type="radio" name="scope" checked={!only} onchange={() => (only = false)} /> From {monthName} on</label>
